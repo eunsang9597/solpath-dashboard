@@ -5788,6 +5788,36 @@ function plannerWireEventRegModalOnce_(root) {
 }
 
 /**
+ * 학생 화면에서 일정 등록 모달로 추가한 할 일을 그 달 시트에 바로 쓴다.
+ * 관리자 모드는 기존처럼 「일정 저장하기」를 누를 때까지 로컬에만 둔다.
+ * @param {HTMLElement} root
+ * @param {Element|null} errEl
+ */
+function plannerPersistStudentCalRegAppend_(root, errEl) {
+  if (!root || root.__spPlanAdminMode || plannerIsPlanDemoRoot_(root)) return;
+  if (!plannerStudentProfileIsMemberView_(root)) return;
+  const msgEl = errEl instanceof HTMLElement ? errEl : null;
+  const run = function () {
+    void plannerPersonalTodosApplyClick_(root, { msgEl: msgEl, requireAdmin: false });
+  };
+  if (!root.classList.contains('is-month-fetching')) {
+    run();
+    return;
+  }
+  if (msgEl) {
+    msgEl.textContent = '일정을 불러온 뒤 저장합니다.';
+    msgEl.removeAttribute('hidden');
+  }
+  let spins = 0;
+  const timer = window.setInterval(function () {
+    spins += 1;
+    if (root.classList.contains('is-month-fetching') && spins < 40) return;
+    window.clearInterval(timer);
+    run();
+  }, 250);
+}
+
+/**
  * @param {HTMLElement} root
  */
 function plannerWireCalRegModalOnce_(root) {
@@ -5837,6 +5867,7 @@ function plannerWireCalRegModalOnce_(root) {
         if (dayModal && st.selectedDate === due && !dayModal.hasAttribute('hidden')) {
           if (typeof root.__spPlanRefreshOpenDayModal === 'function') root.__spPlanRefreshOpenDayModal();
         }
+        plannerPersistStudentCalRegAppend_(root, errM);
       }
       return;
     }
@@ -5860,6 +5891,7 @@ function plannerWireCalRegModalOnce_(root) {
         if (dayModal && st.selectedDate === due && !dayModal.hasAttribute('hidden')) {
           if (typeof root.__spPlanRefreshOpenDayModal === 'function') root.__spPlanRefreshOpenDayModal();
         }
+        plannerPersistStudentCalRegAppend_(root, errC);
       }
       return;
     }
@@ -10594,13 +10626,19 @@ function renderCalendar_(root, boot) {
       }
     });
     slot.addEventListener('contextmenu', function (e) {
-      if (!root.__spPlanAdminMode) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       if (!t) return;
       const dayBtn = t.closest('.sp-plan-day');
       if (!dayBtn || dayBtn.hasAttribute('disabled')) return;
       const ymdKey = dayBtn.getAttribute('data-ymd') || '';
       if (!ymdKey) return;
+      if (!root.__spPlanAdminMode) {
+        if (!plannerStudentProfileIsMemberView_(root)) return;
+        e.preventDefault();
+        plannerHideTodoContextMenu_(slot);
+        plannerOpenCalRegModal_(root, ymdKey);
+        return;
+      }
       const hit = t.closest('[data-sp-task-id]') || t.closest('[data-sp-task-ids]');
       /** @type {string[]} */
       let ids = [];
